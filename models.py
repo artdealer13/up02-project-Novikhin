@@ -43,7 +43,7 @@ class Product:
 
     def discounted_price(self):
         """Цена со скидкой 25% (упрощённо)."""
-        return self.price * 0.90  # изменено в main
+        return self.price * 0.75  # итоговое значение
 
     def indicator(self):
         """Индикатор «много/мало» (порог 5)."""

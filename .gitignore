@@ -43,3 +43,12 @@ credentials.txt
 # Временные файлы
 *.tmp
 *.bak
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Временные файлы Excel
+~$*.xlsx
+
+# Журнал SQLite
+*.db-journal

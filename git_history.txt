@@ -1,0 +1,31 @@
+* aa55b6f Добавлен important.txt, лог и tmp проигнорированы
+* 204eceb Добавлен .gitignore с правилами для Python
+*   b911efa ДЗ: работа с удалённым репозиторием
+|\  
+| * a5a7b88 Удалённая правка README для домашнего конфликта
+* | 4a88a91 Локальная правка README для домашнего конфликта
+|/  
+*   3f97790 Merge pull request #2 from artdealer13/feature/homework-8
+|\  
+| * db86098 Добавлен homework_info.txt в ветке feature/homework-8
+|/  
+*   f6eeb83 Разрешён конфликт с GitHub
+|\  
+| * cee3e53 Удалённое изменение README
+* | 5fc9fbd Локальное изменение README
+|/  
+*   9fc79bf Merge pull request #1 from artdealer13/feature/remote-test
+|\  
+| * cd85616 Добавлен файл в ветке feature/remote-test
+|/  
+* 5f31bf7 Изменение, сделанное через GitHub.
+*   b75763d ДЗ: работа с ветками и конфликтами
+|\  
+| * c29afd3 Изменение README в ветке conflict-2
+* | 66e8a37 Изменение README в main
+|/  
+* 5d4c3a5 Добавлен метод order_info в ветке feature/orders
+* 835102b Пара 7: работа с ветками и разрешение конфликтов
+*   53d66d6 Разрешён конфликт: скидка 25%
+|\  
+| * 5d483be Изменение скидки в ветке conflict-test

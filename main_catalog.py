@@ -5,12 +5,13 @@ import tkinter as tk
 from tkinter import ttk
 
 import database as db
-from catalog import create_product_card
+from catalog import count_indicators, create_product_card
 from config import APP_TITLE
 from resources import PATH_ICON, PATH_LOGO, load_image_proportional
 from styles import (
     COLOR_MAIN_BG,
     COLOR_SECONDARY_BG,
+    FONT_SIZE_NORMAL,
     FONT_SIZE_TITLE,
     check_style_compliance,
     font,
@@ -63,6 +64,12 @@ class CatalogWindow:
                 header, text="[ЛОГОТИП]", bg=COLOR_SECONDARY_BG
             ).pack(side="left", padx=15)
 
+        self.count_label = tk.Label(
+            header, text="Много: 0 | Мало: 0",
+            bg=COLOR_SECONDARY_BG, font=font(FONT_SIZE_NORMAL),
+        )
+        self.count_label.pack(side="right", padx=15)
+
         tk.Label(
             header, text="КАТАЛОГ ТОВАРОВ",
             font=font(FONT_SIZE_TITLE, bold=True),
@@ -91,7 +98,10 @@ class CatalogWindow:
         self.canvas.itemconfig(self.canvas_window, width=event.width)
 
     def load_products(self):
-        for product in db.get_all_products():
+        products = db.get_all_products()
+        many, few = count_indicators(products)
+        self.count_label.config(text=f"Много: {many} | Мало: {few}")
+        for product in products:
             create_product_card(self.catalog_frame, product)
 
     def run(self):

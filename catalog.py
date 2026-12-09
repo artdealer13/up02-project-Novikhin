@@ -105,8 +105,29 @@ def _add_label(parent, text, bg_color, bold=False,
 
 
 def _indicator(qty):
-    """Индикатор «много/мало» (порог 5)."""
+    """
+    Индикатор «много/мало» (порог 5).
+
+    :param qty: количество товара
+    :return: «много» или «мало»
+    """
+    # Строго больше пяти. На 5 и на отрицательном остатке — «мало».
     return "много" if qty > 5 else "мало"
+
+
+def count_indicators(products, qty_index=IDX_QTY):
+    """Считает, у скольких товаров «много» и «мало»."""
+    many = 0
+    few = 0
+    for product in products:
+        qty = product[qty_index]
+        if qty is None:
+            qty = 0
+        if _indicator(qty) == "много":
+            many += 1
+        else:
+            few += 1
+    return many, few
 
 
 def _format_price(price):

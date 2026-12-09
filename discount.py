@@ -36,15 +36,17 @@ def has_orders_in_previous_month(product_id, date):
     """
     start, end = get_previous_month_range(date)
     conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-    # BETWEEN включает обе границы: и 1-е, и последнее число месяца
-    cur.execute(
-        "SELECT COUNT(*) FROM Заказ "
-        "WHERE товар_id = ? AND дата BETWEEN ? AND ?",
-        (product_id, start, end),
-    )
-    count = cur.fetchone()[0]
-    conn.close()
+    try:
+        cur = conn.cursor()
+        # BETWEEN включает обе границы: и 1-е, и последнее число месяца
+        cur.execute(
+            "SELECT COUNT(*) FROM Заказ "
+            "WHERE товар_id = ? AND дата BETWEEN ? AND ?",
+            (product_id, start, end),
+        )
+        count = cur.fetchone()[0]
+    finally:
+        conn.close()
     return count > 0
 
 

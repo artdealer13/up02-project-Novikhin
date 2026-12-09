@@ -98,11 +98,23 @@ class CatalogWindow:
         self.canvas.itemconfig(self.canvas_window, width=event.width)
 
     def load_products(self):
-        products = db.get_all_products()
+        """Показывает карточки. Сбой базы или одной строки не закрывает окно."""
+        try:
+            products = db.get_all_products()
+        except Exception:
+            products = []
         many, few = count_indicators(products)
         self.count_label.config(text=f"Много: {many} | Мало: {few}")
         for product in products:
-            create_product_card(self.catalog_frame, product)
+            try:
+                create_product_card(self.catalog_frame, product)
+            except Exception:
+                tk.Label(
+                    self.catalog_frame,
+                    text="[Не удалось показать товар]",
+                    bg=COLOR_MAIN_BG,
+                    font=font(FONT_SIZE_NORMAL),
+                ).pack(fill="x", padx=10, pady=5)
 
     def run(self):
         self.root.mainloop()

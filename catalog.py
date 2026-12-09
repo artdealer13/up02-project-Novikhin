@@ -25,11 +25,48 @@ IDX_QTY = 5
 IDX_COVER = 6
 
 
+def _field(product, index, default=None):
+    """Поле строки товара. Короткой или пустой строки не хватает — заглушка."""
+    try:
+        value = product[index]
+    except (TypeError, IndexError):
+        return default
+    return default if value is None else value
+
+
+def _as_number(value, default=0):
+    """Число из ячейки. Пустое и текст не роняют карточку."""
+    if value is None or value == "" or isinstance(value, bool):
+        return default
+    if isinstance(value, (int, float)):
+        return value
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _as_qty(value):
+    """Количество. Целое остаётся целым, мусор считается нулём."""
+    number = _as_number(value, 0)
+    if isinstance(number, float) and number.is_integer():
+        return int(number)
+    return number
+
+
+def _text(value, placeholder):
+    """Пустая ячейка заменяется подписью. Непустой текст не обрезается."""
+    if value is None:
+        return placeholder
+    text = str(value)
+    if not text.strip():
+        return placeholder
+    return text
+
+
 def create_product_card(parent, product):
     """Создаёт карточку книги по макету."""
-    qty = product[IDX_QTY]
-    if qty is None:
-        qty = 0
+    qty = _as_qty(_field(product, IDX_QTY, 0))
     bg_color = _get_card_color(qty)
 
     card = tk.Frame(parent, bg=bg_color, bd=1, relief="solid")
@@ -62,7 +99,11 @@ def _add_image(card, product, bg_color):
     img_frame = tk.Frame(card, bg=bg_color)
     img_frame.pack(side="left", padx=10, pady=10)
 
-    photo = get_product_image(product[IDX_COVER], size=(100, 100))
+    # Битый файл или пустой путь не должны закрывать каталог.
+    try:
+        photo = get_product_image(_field(product, IDX_COVER, ""), size=(100, 100))
+    except Exception:
+        photo = None
     if photo:
         img_label = tk.Label(img_frame, image=photo, bg=bg_color)
         img_label.image = photo
@@ -78,17 +119,19 @@ def _add_text_info(card, product, bg_color, qty):
     text_frame = tk.Frame(card, bg=bg_color)
     text_frame.pack(side="left", fill="both", expand=True, padx=10, pady=10)
 
-    name = product[IDX_NAME] if product[IDX_NAME] else "[Без названия]"
-    author = product[IDX_AUTHOR] if product[IDX_AUTHOR] else "[Без производства]"
-    category = product[IDX_GENRE] if product[IDX_GENRE] else "[Без категории]"
+    name = _text(_field(product, IDX_NAME, ""), "[Без названия]")
+    author = _text(_field(product, IDX_AUTHOR, ""), "[Без производства]")
+    category = _text(_field(product, IDX_GENRE, ""), "[Без категории]")
     # В таблице книг нет столбца «состав»
     composition = "[Не указан]"
-    raw_price = product[IDX_PRICE]
-    if raw_price is None or raw_price == "":
-        raw_price = 0
-    sale_price = calculate_price_with_discount(
-        product[IDX_ID], raw_price, datetime.now()
-    )
+    raw_price = _as_number(_field(product, IDX_PRICE, 0), 0)
+    try:
+        sale_price = calculate_price_with_discount(
+            _field(product, IDX_ID, None), raw_price, datetime.now()
+        )
+    except Exception:
+        # Сбой чтения заказов не должен ронять карточку.
+        sale_price = raw_price
 
     # Длинное название переносится, кириллица выводится как есть
     _add_label(
@@ -129,9 +172,7 @@ def count_indicators(products, qty_index=IDX_QTY):
     many = 0
     few = 0
     for product in products:
-        qty = product[qty_index]
-        if qty is None:
-            qty = 0
+        qty = _as_qty(_field(product, qty_index, 0))
         if _indicator(qty) == "много":
             many += 1
         else:

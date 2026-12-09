@@ -1,51 +1,79 @@
-"""Главное окно приложения с каталогом книг."""
+"""Главное окно с каталогом книг."""
 
+import os
 import tkinter as tk
-from pathlib import Path
 from tkinter import ttk
-
-from PIL import Image, ImageTk
 
 import database as db
 from catalog import create_product_card
-from config import APP_TITLE, COLOR_HEADER, FONT_FAMILY
-
-LOGO_PATH = Path(__file__).resolve().parent / "resources" / "logo.png"
+from config import APP_TITLE
+from resources import PATH_ICON, PATH_LOGO, load_image_proportional
+from styles import (
+    COLOR_MAIN_BG,
+    COLOR_SECONDARY_BG,
+    FONT_SIZE_TITLE,
+    check_style_compliance,
+    font,
+)
 
 
 class CatalogWindow:
-    """Окно каталога: шапка и прокручиваемый список карточек."""
+    """Окно каталога: шапка с логотипом и список карточек."""
 
     def __init__(self):
         self.root = tk.Tk()
         self.root.title(APP_TITLE)
         self.root.geometry("900x700")
+        self.root.configure(bg=COLOR_MAIN_BG)
         self.logo_photo = None
+        self.set_icon()
         self.build_ui()
         self.load_products()
 
-    def build_ui(self):
-        header = tk.Frame(self.root, bg=COLOR_HEADER)
-        header.pack(fill="x")
+    def set_icon(self):
+        """Ставит иконку окна: ico в Windows, png на других системах."""
+        try:
+            if os.name == "nt":
+                self.root.iconbitmap(PATH_ICON)
+            else:
+                icon_img = load_image_proportional(
+                    PATH_ICON.replace(".ico", ".png"),
+                    max_size=(32, 32),
+                )
+                if icon_img:
+                    self.root.iconphoto(True, icon_img)
+                    self.logo_photo_icon = icon_img
+        except Exception as e:
+            print(f"Не удалось установить иконку: {e}")
 
-        if LOGO_PATH.is_file():
-            try:
-                logo = Image.open(LOGO_PATH).resize((50, 50))
-                self.logo_photo = ImageTk.PhotoImage(logo)
-                tk.Label(
-                    header, image=self.logo_photo, bg=COLOR_HEADER
-                ).pack(side="left", padx=10, pady=10)
-            except Exception:
-                self.logo_photo = None
+    def build_ui(self):
+        header = tk.Frame(self.root, bg=COLOR_SECONDARY_BG, height=80)
+        header.pack(fill="x")
+        header.pack_propagate(False)
+
+        # Логотип слева, без растягивания
+        logo = load_image_proportional(PATH_LOGO, max_size=(60, 60))
+        if logo:
+            self.logo_photo = logo
+            logo_label = tk.Label(header, image=logo, bg=COLOR_SECONDARY_BG)
+            logo_label.image = logo
+            logo_label.pack(side="left", padx=15)
+        else:
+            tk.Label(
+                header, text="[ЛОГОТИП]", bg=COLOR_SECONDARY_BG
+            ).pack(side="left", padx=15)
 
         tk.Label(
             header, text="КАТАЛОГ ТОВАРОВ",
-            font=(FONT_FAMILY, 16, "bold"), bg=COLOR_HEADER,
-        ).pack(pady=15)
+            font=font(FONT_SIZE_TITLE, bold=True),
+            bg=COLOR_SECONDARY_BG,
+        ).pack(expand=True)
 
-        self.canvas = tk.Canvas(self.root, bg="white", highlightthickness=0)
-        scrollbar = ttk.Scrollbar(self.root, orient="vertical", command=self.canvas.yview)
-        self.catalog_frame = tk.Frame(self.canvas, bg="white")
+        self.canvas = tk.Canvas(self.root, bg=COLOR_MAIN_BG, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(
+            self.root, orient="vertical", command=self.canvas.yview
+        )
+        self.catalog_frame = tk.Frame(self.canvas, bg=COLOR_MAIN_BG)
         self.catalog_frame.bind(
             "<Configure>",
             lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")),
@@ -71,4 +99,5 @@ class CatalogWindow:
 
 
 if __name__ == "__main__":
+    check_style_compliance()
     CatalogWindow().run()

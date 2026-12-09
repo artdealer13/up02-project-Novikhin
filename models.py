@@ -76,6 +76,10 @@ class Order:
         """Стоимость заказа."""
         return self.product.price * self.quantity
 
+    def order_info(self):
+        """Краткая строка заказа: номер, дата и клиент."""
+        return f"Заказ №{self.id} от {self.date}: {self.client}"
+
     def info(self):
         return (
             f"Заказ №{self.id} от {self.date}: {self.client} — "

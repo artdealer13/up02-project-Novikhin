@@ -1,4 +1,6 @@
 """Настройки проекта."""
 
-# Путь к БД (вариант 13)
-DB_PATH = "databases/db_variant_13.db"
+from pathlib import Path
+
+
+DB_PATH = Path(__file__).resolve().parent / "db_variant_13.db"

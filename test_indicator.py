@@ -30,9 +30,10 @@ def test_indicator():
         (6, "много", "6 > 5 (граница)"),
         (5, "мало", "5 ≤ 5 (граница)"),
         (4, "мало", "4 ≤ 5"),
-        (1, "мало", "1 ≤ 5"),
+        (1, "мало", "минимальное > 0"),
         (0, "мало", "0 ≤ 5"),
         (100, "много", "большое число"),
+        (-1, "мало", "отрицательное (крайний случай)"),
     ]
     return _run_cases("ТЕСТИРОВАНИЕ ИНДИКАТОРА", test_cases)
 
@@ -47,6 +48,16 @@ def test_extra():
         (-1, "мало", "отрицательное количество тоже «мало»"),
     ]
     return _run_cases("ДОПОЛНИТЕЛЬНЫЕ ТЕСТЫ", test_cases)
+
+
+def test_invalid():
+    """Некорректные данные не роняют индикатор."""
+    test_cases = [
+        (None, "мало", "None считается нулём"),
+        ("10", "много", "строка вместо числа"),
+        (0.5, "мало", "дробное число меньше порога"),
+    ]
+    return _run_cases("НЕКОРРЕКТНЫЕ ДАННЫЕ", test_cases)
 
 
 def test_database():
@@ -97,6 +108,12 @@ def test_style():
 
 
 if __name__ == "__main__":
-    ok = all([test_indicator(), test_extra(), test_database(), test_style()])
+    ok = all([
+        test_indicator(),
+        test_extra(),
+        test_invalid(),
+        test_database(),
+        test_style(),
+    ])
     if not ok:
         raise SystemExit(1)

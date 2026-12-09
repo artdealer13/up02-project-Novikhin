@@ -6,7 +6,9 @@ import database as db
 from catalog import create_product_card
 from styles import COLOR_HIGHLIGHT, COLOR_MAIN_BG
 
-# 0 id, 1 жанр, 2 автор, 3 название, 4 цена, 5 количество, 6 обложка
+# 0 id, 1 жанр, 2 автор, 3 название, 4 цена, 5 количество, 6 обложка.
+# В шаблоне обуви полей 8 и другие индексы. У книг размера нет.
+IDX_NAME = 3
 IDX_PRICE = 4
 IDX_QTY = 5
 IDX_COVER = 6
@@ -54,7 +56,6 @@ def test_has_image():
     """Хотя бы у одной книги в базе указана обложка."""
     covers = [product[IDX_COVER] for product in db.get_all_products()]
     if any(covers):
-        print("✅ Хотя бы у одного товара есть изображение")
         return True
     print("❌ Ни у одного товара нет изображения")
     return False
@@ -122,12 +123,91 @@ def test_edge_cases():
     return errors == 0
 
 
+def test_db_available():
+    """Проверяет, что база открывается и возвращает список."""
+    try:
+        products = db.get_all_products()
+        return isinstance(products, list)
+    except Exception as error:
+        print(f"❌ БД недоступна: {error}")
+        return False
+
+
+def test_products_count():
+    """В каталоге есть хотя бы одна книга."""
+    return len(db.get_all_products()) > 0
+
+
+def test_product_fields():
+    """У каждой книги семь полей, от id до обложки."""
+    for product in db.get_all_products():
+        if len(product) < REQUIRED_FIELDS:
+            print(f"❌ Товар id={product[0]}: мало полей ({len(product)})")
+            return False
+    return True
+
+
+def test_prices_are_numbers():
+    """Цена — число. В строке книги это индекс 4."""
+    for product in db.get_all_products():
+        if not isinstance(product[IDX_PRICE], (int, float)):
+            print(f"❌ Товар id={product[0]}: цена не число")
+            return False
+    return True
+
+
+def test_quantity_not_negative():
+    """Количество не бывает отрицательным. Индекс 5, не обложка."""
+    for product in db.get_all_products():
+        qty = product[IDX_QTY]
+        if qty is None or qty < 0:
+            print(f"❌ Товар id={product[0]}: отрицательное количество")
+            return False
+    return True
+
+
+def test_names_not_empty():
+    """У каждой книги есть название. В строке это индекс 3."""
+    for product in db.get_all_products():
+        name = product[IDX_NAME]
+        if name is None or not str(name).strip():
+            print(f"❌ Товар id={product[0]}: пустое название")
+            return False
+    return True
+
+
+def run_all_tests():
+    """Прогон проверок базы. Возвращает успех всего набора."""
+    tests = [
+        ("БД доступна", test_db_available),
+        ("Товары загружены", test_products_count),
+        ("У всех товаров нужные поля", test_product_fields),
+        ("Все цены — числа", test_prices_are_numbers),
+        ("Количество не отрицательное", test_quantity_not_negative),
+        ("Названия не пустые", test_names_not_empty),
+        ("Хотя бы у одного товара есть изображение", test_has_image),
+    ]
+    print("=" * 60)
+    print("ТЕСТИРОВАНИЕ КАТАЛОГА")
+    print("=" * 60)
+    passed = 0
+    for name, func in tests:
+        result = func()
+        status = "✅" if result else "❌"
+        if result:
+            passed += 1
+        print(f"{status} {name}")
+    print("=" * 60)
+    print(f"Пройдено: {passed} / {len(tests)}")
+    return passed == len(tests)
+
+
 def main():
     ok = all([
+        run_all_tests(),
         test_fields(),
         test_prices(),
         test_quantity(),
-        test_has_image(),
         test_edge_cases(),
     ])
     if not ok:

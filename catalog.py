@@ -74,6 +74,7 @@ def create_product_card(parent, product):
 
     _add_image(card, product, bg_color)
     _add_text_info(card, product, bg_color, qty)
+    _bind_card_click(card, parent, product)
 
     # Линия между карточками — акцентный цвет КИМ
     tk.Frame(parent, bg=COLOR_ACCENT, height=1).pack(fill="x", padx=10, pady=(5, 0))
@@ -188,3 +189,17 @@ def _format_price(price):
     if abs(price) >= 1_000_000:
         return f"{price:,.2f}".replace(",", " ") + " руб."
     return f"{price:.2f} руб."
+
+
+def _bind_card_click(widget, parent, product):
+    """Клик по карточке и подписям открывает форму просмотра."""
+    widget.bind("<Button-1>", lambda _event: _open_view(parent, product))
+    for child in widget.winfo_children():
+        _bind_card_click(child, parent, product)
+
+
+def _open_view(parent, product):
+    """Открывает форму просмотра выбранной книги."""
+    from view_form import ViewForm
+
+    ViewForm(parent.winfo_toplevel(), product)

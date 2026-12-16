@@ -7,6 +7,7 @@ from tkinter import ttk
 import database as db
 from catalog import count_indicators, create_product_card
 from config import APP_TITLE
+from error_handler import safe_call
 from resources import PATH_ICON, PATH_LOGO, load_image_proportional
 from styles import (
     COLOR_MAIN_BG,
@@ -99,16 +100,12 @@ class CatalogWindow:
 
     def load_products(self):
         """Показывает карточки. Сбой базы или одной строки не закрывает окно."""
-        try:
-            products = db.get_all_products()
-        except Exception:
-            products = []
+        products = safe_call(db.get_all_products) or []
         many, few = count_indicators(products)
         self.count_label.config(text=f"Много: {many} | Мало: {few}")
         for product in products:
-            try:
-                create_product_card(self.catalog_frame, product)
-            except Exception:
+            card = safe_call(create_product_card, self.catalog_frame, product)
+            if card is None:
                 tk.Label(
                     self.catalog_frame,
                     text="[Не удалось показать товар]",

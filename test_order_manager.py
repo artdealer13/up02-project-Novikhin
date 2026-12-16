@@ -15,10 +15,12 @@ from order_manager import (
     add_order_item,
     add_order_to_db,
     create_order,
+    decrease_product_quantity,
     get_last_order_id,
     get_order_items,
     get_order_total,
     get_product_quantity,
+    restore_product_quantity,
     update_product_quantity,
 )
 from resources import _image_cache
@@ -255,16 +257,22 @@ def test_create_order_multi():
             order_id = create_order(CLIENT, items)
             lines = get_order_items(order_id)
             total = get_order_total(order_id)
+            qty4 = get_product_quantity(4)
+            qty7 = get_product_quantity(7)
             last_before_fail = get_last_order_id()
             failed = create_order(CLIENT, [(7, "—", 1, 500), (99999, "—", 1, 1)])
             last_after_fail = get_last_order_id()
+            qty7_after_fail = get_product_quantity(7)
             checks = [
                 ("create_order вернул id", order_id == 4),
                 ("две позиции", len(lines) == 2),
                 ("сумма 800 + 2×500 = 1800", total == 1800),
                 ("названия книг в составе", lines[0][1] == "Евгений Онегин" and lines[1][1] == "Айболит"),
+                ("Онегин 10 − 1 = 9", qty4 == 9),
+                ("Айболит 15 − 2 = 13", qty7 == 13),
                 ("битый товар_id → None", failed is None),
                 ("rollback не оставил шапку", last_after_fail == last_before_fail),
+                ("rollback вернул остаток Айболита", qty7_after_fail == 13),
             ]
     finally:
         shutil.rmtree(folder, ignore_errors=True)
@@ -300,6 +308,49 @@ def test_migrated_old_orders():
     return ok
 
 
+def test_decrease_and_stock_guard():
+    """decrease_product_quantity и откат, если второй позиции не хватает."""
+    folder, copy = _temp_db()
+    print("=" * 60)
+    print("ОСТАТКИ В ТРАНЗАКЦИИ")
+    print("=" * 60)
+    passed = 0
+    try:
+        with patch("order_manager.DB_PATH", copy):
+            ok_dec = decrease_product_quantity(7, 2)
+            qty_after = get_product_quantity(7)
+            restore_product_quantity(7, 2)
+            qty_restored = get_product_quantity(7)
+            too_much = decrease_product_quantity(7, 100)
+            qty_same = get_product_quantity(7)
+            last_before = get_last_order_id()
+            failed = create_order(
+                CLIENT,
+                [(7, "—", 1, 500), (6, "—", 100, 1800)],
+            )
+            last_after = get_last_order_id()
+            checks = [
+                ("decrease 2 → True", ok_dec is True),
+                ("15 − 2 = 13", qty_after == 13),
+                ("restore вернул 15", qty_restored == 15),
+                ("decrease 100 → False", too_much is False),
+                ("остаток не ушёл в минус", qty_same == 15),
+                ("мало товара → None", failed is None),
+                ("заказ не создан", last_after == last_before),
+                ("Айболит снова 15", get_product_quantity(7) == 15),
+                ("Происхождение видов 2", get_product_quantity(6) == 2),
+            ]
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+    for name, ok in checks:
+        print(f"{'✅' if ok else '❌'} {name}")
+        if ok:
+            passed += 1
+    print(f"Пройдено: {passed} / {len(checks)}")
+    return passed == len(checks)
+
+
 def test_no_book_sizes():
     """У книг нет размерного ряда."""
     print("=" * 60)
@@ -321,6 +372,7 @@ def main():
         test_qty_validation(),
         test_input_errors(),
         test_create_order_multi(),
+        test_decrease_and_stock_guard(),
         test_migrated_old_orders(),
         test_no_book_sizes(),
     ])

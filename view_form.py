@@ -22,7 +22,6 @@ from error_handler import validate_positive_int
 from order_manager import (
     create_order,
     get_product_quantity,
-    update_product_quantity,
 )
 from resources import get_product_image
 from styles import (
@@ -224,7 +223,12 @@ class ViewForm:
             if order_id is None:
                 messagebox.showerror("Ошибка заказа", "Не удалось сохранить заказ")
                 return
-            update_product_quantity(product_id, current_qty - qty)
+            remaining = get_product_quantity(product_id)
+            if remaining <= 3:
+                messagebox.showwarning(
+                    "Внимание",
+                    f"Товар «{name}» заканчивается! Осталось {remaining} шт.",
+                )
             messagebox.showinfo(
                 "Успех",
                 f"Заказ оформлен ({qty} шт., дата {self.order_date})",

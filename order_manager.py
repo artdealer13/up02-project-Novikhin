@@ -8,6 +8,7 @@ import sqlite3
 from config import DB_PATH
 
 LOG_PATH = Path(__file__).resolve().parent / "orders.log"
+STOCK_LOG_PATH = Path(__file__).resolve().parent / "stock.log"
 
 _CREATE_ITEMS = """
 CREATE TABLE IF NOT EXISTS Состав_заказа (
@@ -38,6 +39,15 @@ def _log_order(message):
     """Пишет строку в orders.log. Сбой записи заказ не отменяет."""
     try:
         with LOG_PATH.open("a", encoding="utf-8") as log_file:
+            log_file.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} — {message}\n")
+    except OSError:
+        pass
+
+
+def _log_stock(message):
+    """Пишет строку в stock.log."""
+    try:
+        with STOCK_LOG_PATH.open("a", encoding="utf-8") as log_file:
             log_file.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} — {message}\n")
     except OSError:
         pass
@@ -147,7 +157,9 @@ def add_order_item(order_id, product_id, size, quantity, price):
 
 def create_order(client, items, date=None):
     """
-    Создаёт заказ с несколькими позициями в одной транзакции.
+    Создаёт заказ, пишет состав и уменьшает остатки в одной транзакции.
+
+    Если не хватает товара или INSERT падает — rollback всего.
 
     :param client: ФИО клиента
     :param items: список (product_id, size, quantity, price)
@@ -166,11 +178,23 @@ def create_order(client, items, date=None):
         order_id = cur.lastrowid
         for product_id, size, quantity, price in items:
             cur.execute(
+                "SELECT количество FROM Товар WHERE id = ?",
+                (product_id,),
+            )
+            row = cur.fetchone()
+            if not row or row[0] is None or row[0] < quantity:
+                raise ValueError(f"Недостаточно товара id={product_id}")
+            cur.execute(
                 "INSERT INTO Состав_заказа "
                 "(заказ_id, товар_id, размер, количество, цена) "
                 "VALUES (?, ?, ?, ?, ?)",
                 (order_id, product_id, size, quantity, price),
             )
+            cur.execute(
+                "UPDATE Товар SET количество = количество - ? WHERE id = ?",
+                (quantity, product_id),
+            )
+            _log_stock(f"Уменьшено: товар={product_id}, на={quantity}")
         conn.commit()
         _log_order(
             f"Заказ создан: клиент={client}, позиций={len(items)}, id={order_id}"
@@ -250,6 +274,52 @@ def update_product_quantity(product_id, new_quantity):
             (new_quantity, product_id),
         )
         conn.commit()
+        _log_stock(f"Установлено: товар={product_id}, количество={new_quantity}")
+    finally:
+        conn.close()
+
+
+def decrease_product_quantity(product_id, quantity):
+    """
+    Уменьшает количество товара на складе.
+
+    :param product_id: id товара
+    :param quantity: на сколько уменьшить
+    :return: True при успехе, False при ошибке
+    """
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT количество FROM Товар WHERE id = ?", (product_id,))
+        row = cur.fetchone()
+        if not row or row[0] is None or row[0] < quantity:
+            return False
+        cur.execute(
+            "UPDATE Товар SET количество = количество - ? WHERE id = ?",
+            (quantity, product_id),
+        )
+        conn.commit()
+        _log_stock(f"Уменьшено: товар={product_id}, на={quantity}")
+        return True
+    except Exception as error:
+        conn.rollback()
+        _log_stock(f"Ошибка обновления: {error}")
+        return False
+    finally:
+        conn.close()
+
+
+def restore_product_quantity(product_id, quantity):
+    """Возвращает количество на склад, если заказ отменили."""
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE Товар SET количество = количество + ? WHERE id = ?",
+            (quantity, product_id),
+        )
+        conn.commit()
+        _log_stock(f"Возвращено: товар={product_id}, на={quantity}")
     finally:
         conn.close()
 

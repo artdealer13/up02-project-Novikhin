@@ -32,8 +32,8 @@ def load_image(path, size=(100, 100)):
         photo = ImageTk.PhotoImage(img)
         _image_cache[key] = photo
         return photo
-    except Exception as e:
-        print(f"Ошибка загрузки {path}: {e}")
+    except Exception as error:
+        print(f"Ошибка загрузки {path}: {error}")
         return None
 
 
@@ -54,8 +54,8 @@ def load_image_proportional(path, max_size=(100, 100)):
         photo = ImageTk.PhotoImage(img)
         _image_cache[key] = photo
         return photo
-    except Exception as e:
-        print(f"Ошибка загрузки {path}: {e}")
+    except Exception as error:
+        print(f"Ошибка загрузки {path}: {error}")
         return None
 
 

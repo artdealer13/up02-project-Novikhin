@@ -53,8 +53,8 @@ class CatalogWindow:
                 if icon_img:
                     self.root.iconphoto(True, icon_img)
                     self.logo_photo_icon = icon_img
-        except Exception as e:
-            print(f"Не удалось установить иконку: {e}")
+        except Exception as error:
+            print(f"Не удалось установить иконку: {error}")
 
     def build_ui(self):
         header = tk.Frame(self.root, bg=COLOR_SECONDARY_BG, height=80)

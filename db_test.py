@@ -15,8 +15,8 @@ def test_connection():
         print(f"📦 Товаров в базе: {count}")
         conn.close()
         print("✅ Соединение закрыто")
-    except sqlite3.Error as e:
-        print(f"❌ Ошибка БД: {e}")
+    except sqlite3.Error as error:
+        print(f"❌ Ошибка БД: {error}")
 
 
 if __name__ == "__main__":

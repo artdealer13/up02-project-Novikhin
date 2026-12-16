@@ -1,6 +1,7 @@
 """Проверка формы просмотра и обработки ошибок (вариант 13 — книги)."""
 
 import tkinter as tk
+from tkinter import ttk
 from unittest.mock import patch
 
 import database as db
@@ -11,6 +12,13 @@ from view_form import ViewForm
 
 # 0 id, 1 жанр, 2 автор, 3 название, 4 цена, 5 количество, 6 обложка
 BOOK = (1, "Роман", "Толстой Л.Н.", "Война и мир", 1500, 5, "war.png")
+
+
+def _walk(widget):
+    """Все вложенные виджеты, включая сам корень."""
+    yield widget
+    for child in widget.winfo_children():
+        yield from _walk(child)
 
 
 def _labels(widget, acc=None):
@@ -87,11 +95,16 @@ def test_form_builds():
         ("категория — жанр", "Роман" in joined),
         ("состав-заглушка", "Состав:" in joined),
         ("цена", "Цена:" in joined),
-        ("размеры-заглушка", "Размеры:" in joined),
         ("описание", "Описание:" in joined),
+        ("дата заказа YYYY-MM-DD", "Дата заказа:" in joined and len(form.order_date) == 10),
         ("кнопка заказа", "Добавить в заказ" in buttons),
         ("кнопка назад", "Назад" in buttons),
         ("поле количества", form.qty_var.get() == "1"),
+        ("размер — нет в каталоге книг", form.size_var.get() == "—"),
+        ("есть Combobox размера", any(
+            isinstance(child, ttk.Combobox)
+            for child in _walk(form.window)
+        )),
     ]
     print("=" * 60)
     print("ФОРМА ПРОСМОТРА")

@@ -27,13 +27,14 @@ def _log_order(message):
         pass
 
 
-def add_order_to_db(client, product_id, quantity):
+def add_order_to_db(client, product_id, quantity, size=None):
     """
-    Добавляет новый заказ в БД.
+    Добавляет новый заказ в БД. Дата — сегодня, формат YYYY-MM-DD.
 
     :param client: ФИО клиента
     :param product_id: id товара
     :param quantity: количество
+    :param size: размер, если есть; в таблице «Заказ» столбца нет
     :return: id заказа
     """
     conn = get_connection()
@@ -49,7 +50,8 @@ def add_order_to_db(client, product_id, quantity):
         order_id = cur.lastrowid
         _log_order(
             f"Заказ: клиент={client}, товар={product_id}, "
-            f"кол-во={quantity}, id={order_id}"
+            f"кол-во={quantity}, размер={size or '—'}, "
+            f"дата={order_date}, id={order_id}"
         )
         return order_id
     finally:

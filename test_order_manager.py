@@ -1,6 +1,7 @@
 """Проверка интеграции каталог → заказ. Пишет только в копию базы."""
 
 import shutil
+import sqlite3
 import tempfile
 import tkinter as tk
 from datetime import datetime
@@ -8,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from config import DB_PATH
+from db_products import get_product_sizes
 from error_handler import validate_positive_int
 from order_manager import (
     add_order_to_db,
@@ -42,16 +44,23 @@ def test_order_functions():
         with patch("order_manager.DB_PATH", copy):
             before_id = get_last_order_id()
             before_qty = get_product_quantity(7)
-            order_id = add_order_to_db(CLIENT, 7, 1)
+            order_id = add_order_to_db(CLIENT, 7, 1, size="—")
             after_id = get_last_order_id()
             update_product_quantity(7, before_qty - 1)
             after_qty = get_product_quantity(7)
+            conn = sqlite3.connect(copy)
+            saved_date = conn.execute(
+                "SELECT дата FROM Заказ WHERE id = ?", (order_id,)
+            ).fetchone()[0]
+            conn.close()
+            today = datetime.now().strftime("%Y-%m-%d")
             checks = [
                 ("исходный MAX(id) = 3", before_id == 3),
                 ("lastrowid вернул id заказа", order_id == 4),
                 ("get_last_order_id после INSERT", after_id == 4),
                 ("остаток Айболита был 15", before_qty == 15),
                 ("остаток стал 14", after_qty == 14),
+                ("дата заказа YYYY-MM-DD сегодня", saved_date == today),
             ]
     finally:
         shutil.rmtree(folder, ignore_errors=True)
@@ -97,7 +106,8 @@ def test_form_saves_order():
     try:
         with patch("order_manager.DB_PATH", copy):
             form = ViewForm(
-                root, BOOK7, on_add_to_order=lambda: refreshed.append(True)
+                root, BOOK7,
+                on_add_to_order=lambda *args, **kwargs: refreshed.append(True),
             )
             form.qty_var.set("2")
             with patch("view_form.messagebox") as mb:
@@ -178,6 +188,58 @@ def test_qty_validation():
     return ok and not bad
 
 
+def test_input_errors():
+    """abc, −5 и 999 не пишут заказ."""
+    folder, copy = _temp_db()
+    _image_cache.clear()
+    root = tk.Tk()
+    root.withdraw()
+    print("=" * 60)
+    print("ОШИБКИ ВВОДА")
+    print("=" * 60)
+    passed = 0
+    try:
+        with patch("order_manager.DB_PATH", copy):
+            form = ViewForm(root, BOOK7)
+            cases = [("abc", True), ("-5", True), ("999", True), ("2", False)]
+            results = []
+            for value, should_warn in cases:
+                form.qty_var.set(value)
+                with patch("view_form.messagebox") as mb:
+                    form.add_to_order()
+                    warned = mb.showwarning.called
+                last_id = get_last_order_id()
+                if should_warn:
+                    good = warned and last_id == 3
+                else:
+                    good = mb.showinfo.called and last_id == 4
+                results.append((value, good))
+                # после «2» форма закрылась — дальше не проверяем
+                if not should_warn:
+                    break
+    finally:
+        root.destroy()
+        shutil.rmtree(folder, ignore_errors=True)
+
+    for value, good in results:
+        print(f"{'✅' if good else '❌'} ввод {value!r}")
+        if good:
+            passed += 1
+    print(f"Пройдено: {passed} / {len(results)}")
+    return passed == len(results) and len(results) == 4
+
+
+def test_no_book_sizes():
+    """У книг нет размерного ряда."""
+    print("=" * 60)
+    print("РАЗМЕРЫ КНИГ")
+    print("=" * 60)
+    sizes = get_product_sizes(1)
+    ok = sizes == []
+    print(f"{'✅' if ok else '❌'} get_product_sizes(1) = {sizes!r}")
+    return ok
+
+
 def main():
     ok = all([
         test_order_functions(),
@@ -186,6 +248,8 @@ def main():
         test_not_enough_stock(),
         test_refresh_catalog(),
         test_qty_validation(),
+        test_input_errors(),
+        test_no_book_sizes(),
     ])
     print("=" * 60)
     today = datetime.now().strftime("%Y-%m-%d")

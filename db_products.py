@@ -1,8 +1,49 @@
 """Загрузка товаров из БД в объекты класса Product (вариант 13)."""
 
 import sqlite3
+from pathlib import Path
+
 from config import DB_PATH
 from models import Product
+
+
+def get_product_sizes(product_id):
+    """
+    Возвращает список размеров товара.
+
+    У книг нет ни столбца «размер», ни таблицы «Размер» —
+    тогда список пустой, форма покажет «—».
+
+    :param product_id: id товара
+    :return: список строк
+    """
+    db_file = Path(DB_PATH)
+    if not db_file.is_file():
+        raise FileNotFoundError(f"Файл базы не найден: {db_file}")
+    conn = sqlite3.connect(db_file)
+    try:
+        cur = conn.cursor()
+        tables = {
+            row[0] for row in cur.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        if "Размер" in tables:
+            cur.execute(
+                "SELECT размер FROM Размер WHERE товар_id = ? ORDER BY размер",
+                (product_id,),
+            )
+            return [str(row[0]) for row in cur.fetchall() if row[0]]
+        columns = {row[1] for row in cur.execute("PRAGMA table_info(Товар)")}
+        if "размер" in columns:
+            cur.execute(
+                "SELECT DISTINCT размер FROM Товар WHERE id = ?",
+                (product_id,),
+            )
+            return [str(row[0]) for row in cur.fetchall() if row[0]]
+        return []
+    finally:
+        conn.close()
 
 
 def get_all_products():

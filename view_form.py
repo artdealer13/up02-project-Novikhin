@@ -2,7 +2,7 @@
 
 import tkinter as tk
 from datetime import datetime
-from tkinter import messagebox
+from tkinter import messagebox, ttk
 
 from catalog import (
     IDX_AUTHOR,
@@ -16,6 +16,7 @@ from catalog import (
     _format_price,
     _text,
 )
+from db_products import get_product_sizes
 from discount import calculate_price_with_discount
 from error_handler import validate_positive_int
 from order_manager import (
@@ -23,6 +24,9 @@ from order_manager import (
     get_product_quantity,
     update_product_quantity,
 )
+
+# КИМ: за один раз не больше 10. У книг размерного ряда нет.
+MAX_ORDER_QTY = 10
 from resources import get_product_image
 from styles import (
     COLOR_MAIN_BG,
@@ -52,6 +56,8 @@ class ViewForm:
         self.on_add_to_order = on_add_to_order
         self.photo = None
         self.qty_var = tk.StringVar(value="1")
+        self.size_var = tk.StringVar(value="—")
+        self.order_date = datetime.now().strftime("%Y-%m-%d")
 
         name = _text(_field(product, IDX_NAME, ""), "[Без названия]")
         self.window = tk.Toplevel(parent)
@@ -113,8 +119,8 @@ class ViewForm:
         )
         self._add_field(info_frame, "Состав", "[Не указан]")
         self._add_field(info_frame, "Цена", _format_price(sale_price))
-        self._add_field(info_frame, "Размеры", "[Не указан]")
         self._add_field(info_frame, "Описание", "[Не указано]")
+        self._add_field(info_frame, "Дата заказа", self.order_date)
 
         qty_row = tk.Frame(info_frame, bg=COLOR_MAIN_BG)
         qty_row.pack(fill="x", pady=6)
@@ -125,6 +131,26 @@ class ViewForm:
         ).pack(side="left")
         tk.Entry(
             qty_row, textvariable=self.qty_var, width=8,
+            font=font(FONT_SIZE_NORMAL),
+        ).pack(side="left")
+
+        size_row = tk.Frame(info_frame, bg=COLOR_MAIN_BG)
+        size_row.pack(fill="x", pady=6)
+        tk.Label(
+            size_row, text="Размер:",
+            font=font(FONT_SIZE_NORMAL, bold=True),
+            bg=COLOR_MAIN_BG, width=15, anchor="w",
+        ).pack(side="left")
+        try:
+            sizes = get_product_sizes(_field(self.product, IDX_ID, None))
+        except Exception:
+            sizes = []
+        if not sizes:
+            sizes = ["—"]
+        self.size_var.set(sizes[0])
+        ttk.Combobox(
+            size_row, textvariable=self.size_var,
+            values=sizes, state="readonly", width=8,
             font=font(FONT_SIZE_NORMAL),
         ).pack(side="left")
 
@@ -153,41 +179,56 @@ class ViewForm:
         ).pack(side="left", fill="x", expand=True)
 
     def add_to_order(self):
-        """Сохраняет заказ в БД и уменьшает остаток."""
+        """Проверяет ввод, сохраняет заказ с текущей датой и уменьшает остаток."""
         if not self.product:
             messagebox.showerror("Ошибка", "Товар не выбран")
             return
+        product_id = _field(self.product, IDX_ID, None)
+        name = _text(_field(self.product, IDX_NAME, ""), "[Без названия]")
+        try:
+            current_qty = get_product_quantity(product_id)
+        except Exception as error:
+            messagebox.showerror("Ошибка заказа", str(error))
+            return
         ok, result = validate_positive_int(self.qty_var.get(), "Количество")
         if not ok:
-            messagebox.showwarning("Ошибка", result)
+            limit = min(MAX_ORDER_QTY, current_qty) if current_qty else MAX_ORDER_QTY
+            messagebox.showwarning(
+                "Ошибка ввода",
+                f"{result}\nВведите число от 1 до {limit}",
+            )
             return
         qty = result
+        if qty > MAX_ORDER_QTY:
+            messagebox.showwarning("Ошибка", "Максимум 10 шт. за раз")
+            return
+        if current_qty < 1:
+            messagebox.showwarning(
+                "Товар закончился",
+                f"Товара «{name}» больше нет",
+            )
+            return
+        if qty > current_qty:
+            messagebox.showwarning(
+                "Ошибка",
+                f"Доступно только {current_qty} шт.",
+            )
+            return
+        size = self.size_var.get()
         try:
-            product_id = _field(self.product, IDX_ID, None)
-            name = _text(_field(self.product, IDX_NAME, ""), "[Без названия]")
-            current_qty = get_product_quantity(product_id)
-            if current_qty < 1:
-                messagebox.showwarning(
-                    "Товар закончился",
-                    f"Товара «{name}» больше нет",
-                )
-                return
-            if qty > current_qty:
-                messagebox.showwarning(
-                    "Ошибка",
-                    f"Доступно только {current_qty} шт.",
-                )
-                return
             order_id = add_order_to_db(
-                "Иванов Иван Иванович", product_id, qty
+                "Иванов Иван Иванович", product_id, qty, size=size
             )
             if order_id is None:
                 messagebox.showerror("Ошибка заказа", "Не удалось сохранить заказ")
                 return
             update_product_quantity(product_id, current_qty - qty)
-            messagebox.showinfo("Успех", "Заказ оформлен")
+            messagebox.showinfo(
+                "Успех",
+                f"Заказ оформлен ({qty} шт., дата {self.order_date})",
+            )
             if self.on_add_to_order:
-                self.on_add_to_order()
+                self.on_add_to_order(self.product, qty, size)
             self.window.destroy()
         except Exception as error:
             messagebox.showerror(

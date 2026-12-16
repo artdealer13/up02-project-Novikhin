@@ -118,7 +118,7 @@ class CatalogWindow:
                     font=font(FONT_SIZE_NORMAL),
                 ).pack(fill="x", padx=10, pady=5)
 
-    def refresh_catalog(self):
+    def refresh_catalog(self, *args, **kwargs):
         """Пересобирает карточки после заказа, чтобы остатки совпали с БД."""
         for widget in self.catalog_frame.winfo_children():
             widget.destroy()

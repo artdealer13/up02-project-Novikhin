@@ -89,7 +89,8 @@ def test_get_all_orders_live():
         ("заказ 1 — 2026-09-15 Иванов", orders[2] == (1, "2026-09-15", CLIENT_IVAN)),
         ("даты уникальные DESC", dates == ["2026-09-25", "2026-09-20", "2026-09-15"]),
         ("состав 1: Война и мир", items1[0][1] == "Война и мир"),
-        ("состав 1: 2 шт. по 1500", items1[0][3] == 2 and items1[0][4] == 1500),
+        ("состав 1: производство — автор", items1[0][2] == "Толстой Л.Н."),
+        ("состав 1: 2 шт. по 1500", items1[0][4] == 2 and items1[0][5] == 1500),
         ("сумма заказа 1 = 3000", get_order_total(1) == 3000),
         ("сумма заказа 2 = 1200", get_order_total(2) == 1200),
         ("сумма заказа 3 = 1000", get_order_total(3) == 1000),
@@ -174,9 +175,10 @@ def test_open_items_and_back():
             checks_form = [
                 ("окно состава открылось", "№1" in form_window.title()),
                 ("Война и мир в составе", any("Война и мир" in str(row) for row in form_rows)),
+                ("производство — Толстой", any("Толстой" in str(row) for row in form_rows)),
                 ("размер — для книги", any("—" in str(row) for row in form_rows)),
                 ("2 шт. по 1500", any(
-                    str(row[2]) in ("2", "2.0") and "1500" in str(row[3])
+                    str(row[3]) in ("2", "2.0") and "1500" in str(row[4])
                     for row in form_rows
                 ) if form_rows else False),
                 ("итого 3000", "3000.00" in form_texts),

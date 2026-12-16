@@ -235,15 +235,27 @@ def get_order_dates():
 
 
 def get_order_items(order_id):
-    """Позиции заказа: id, название, размер, количество, цена."""
+    """
+    Возвращает состав заказа с полной информацией.
+
+    Производство для книг — автор, как на карточке товара.
+
+    :param order_id: id заказа
+    :return: список кортежей
+             (id, название, производство, размер, количество, цена)
+    """
     conn = get_connection()
     try:
         cur = conn.cursor()
         cur.execute(
             """
-            SELECT Состав_заказа.id, Товар.название,
-                   Состав_заказа.размер, Состав_заказа.количество,
-                   Состав_заказа.цена
+            SELECT
+                Состав_заказа.id,
+                Товар.название,
+                Товар.автор,
+                Состав_заказа.размер,
+                Состав_заказа.количество,
+                Состав_заказа.цена
             FROM Состав_заказа
             JOIN Товар ON Состав_заказа.товар_id = Товар.id
             WHERE Состав_заказа.заказ_id = ?
@@ -257,16 +269,25 @@ def get_order_items(order_id):
 
 
 def get_order_total(order_id):
-    """Итоговая сумма заказа: SUM(количество × цена)."""
+    """
+    Возвращает итоговую сумму заказа.
+
+    :param order_id: id заказа
+    :return: сумма (float)
+    """
     conn = get_connection()
     try:
         cur = conn.cursor()
         cur.execute(
-            "SELECT SUM(количество * цена) FROM Состав_заказа WHERE заказ_id = ?",
+            """
+            SELECT SUM(количество * цена)
+            FROM Состав_заказа
+            WHERE заказ_id = ?
+            """,
             (order_id,),
         )
         row = cur.fetchone()
-        return row[0] or 0
+        return row[0] or 0.0
     finally:
         conn.close()
 

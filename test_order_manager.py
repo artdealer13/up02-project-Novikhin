@@ -182,7 +182,7 @@ def test_refresh_catalog():
     print("ОБНОВЛЕНИЕ КАТАЛОГА")
     print("=" * 60)
     _image_cache.clear()
-    app = CatalogWindow()
+    app = CatalogWindow(require_login=False)
     before = len(app.catalog_frame.winfo_children())
     app.refresh_catalog()
     after = len(app.catalog_frame.winfo_children())

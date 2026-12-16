@@ -21,12 +21,14 @@ EXPORT_PATH = Path(__file__).resolve().parent / "orders_export.csv"
 class OrdersWindow:
     """Окно списка заказов."""
 
-    def __init__(self, parent):
+    def __init__(self, parent, current_user=None):
         """
         Инициализация окна.
 
         :param parent: родительское окно
+        :param current_user: кортеж пользователя или None
         """
+        self.current_user = current_user
         self.window = tk.Toplevel(parent)
         self.window.title("Список заказов")
         self.window.geometry("800x520")
@@ -141,7 +143,9 @@ class OrdersWindow:
         item = self.tree.item(selected[0])
         order_id = item["values"][0]
         from order_items_window import OrderItemsWindow
-        self.items_win = OrderItemsWindow(self.window, order_id)
+        self.items_win = OrderItemsWindow(
+            self.window, order_id, self.current_user,
+        )
 
     def export_orders(self, path=None):
         """Сохраняет список заказов в CSV с разделителем ;."""

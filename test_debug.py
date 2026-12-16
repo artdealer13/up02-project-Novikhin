@@ -58,7 +58,7 @@ def test_database():
     print("=" * 70)
     print("КАТАЛОГ ИЗ БАЗЫ")
     print("=" * 70)
-    win = CatalogWindow()
+    win = CatalogWindow(require_login=False)
     win.root.update()
     cards = _solid_cards(win.catalog_frame)
     products = db.get_all_products()

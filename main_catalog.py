@@ -2,9 +2,10 @@
 
 import os
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 import database as db
+from auth import can_edit_orders, can_view_orders, format_fio
 from catalog import count_indicators, create_product_card
 from config import APP_TITLE
 from error_handler import safe_call
@@ -23,15 +24,21 @@ from styles import (
 class CatalogWindow:
     """Окно каталога: шапка с логотипом и список карточек."""
 
-    def __init__(self):
+    def __init__(self, require_login=True):
         self.root = tk.Tk()
         self.root.title(APP_TITLE)
         self.root.geometry("900x700")
         self.root.configure(bg=COLOR_MAIN_BG)
         self.logo_photo = None
+        self.current_user = None
+        self.orders_btn = None
+        self.admin_btn = None
+        self.logout_btn = None
         self.set_icon()
         self.build_ui()
         self.load_products()
+        if require_login:
+            self.require_auth()
 
     def set_icon(self):
         """Ставит иконку окна: ico в Windows, png на других системах."""
@@ -66,7 +73,11 @@ class CatalogWindow:
                 header, text="[ЛОГОТИП]", bg=COLOR_SECONDARY_BG
             ).pack(side="left", padx=15)
 
-        make_button(header, "Заказы", self.open_orders).pack(side="right", padx=10)
+        self.user_label = tk.Label(
+            header, text="Не авторизован",
+            bg=COLOR_SECONDARY_BG, font=font(FONT_SIZE_NORMAL),
+        )
+        self.user_label.pack(side="right", padx=15)
 
         self.count_label = tk.Label(
             header, text="Много: 0 | Мало: 0",
@@ -121,10 +132,65 @@ class CatalogWindow:
                     font=font(FONT_SIZE_NORMAL),
                 ).pack(fill="x", padx=10, pady=5)
 
+    def require_auth(self):
+        """Запрашивает авторизацию."""
+        from auth import AuthWindow
+        AuthWindow(self.root, self.on_auth_success)
+
+    def on_auth_success(self, user):
+        """
+        Обработчик успешной авторизации.
+
+        :param user: кортеж (id, фамилия, имя, отчество, логин, роль)
+        """
+        self.current_user = user
+        fio = format_fio(user)
+        self.user_label.config(text=f"{fio} ({user[5]})")
+        self.add_role_buttons(user[5])
+
+    def _clear_role_buttons(self):
+        """Снимает кнопки роли перед новым входом."""
+        for attr in ("orders_btn", "admin_btn", "logout_btn"):
+            widget = getattr(self, attr)
+            if widget is not None:
+                widget.destroy()
+                setattr(self, attr, None)
+
+    def add_role_buttons(self, role):
+        """Добавляет кнопки в шапку в зависимости от роли."""
+        self._clear_role_buttons()
+        header = self.user_label.master
+        if role in ("Менеджер", "Администратор"):
+            self.orders_btn = make_button(header, "Заказы", self.open_orders)
+            self.orders_btn.pack(side="right", padx=10)
+        if role == "Администратор":
+            self.admin_btn = make_button(header, "Админ-панель", self.open_admin)
+            self.admin_btn.pack(side="right", padx=10)
+        self.logout_btn = make_button(header, "Выйти", self.logout)
+        self.logout_btn.pack(side="right", padx=10)
+
+    def logout(self):
+        """Сбрасывает пользователя и снова открывает вход."""
+        self.current_user = None
+        self.user_label.config(text="Не авторизован")
+        self._clear_role_buttons()
+        self.require_auth()
+
     def open_orders(self):
         """Открывает окно списка заказов."""
+        if not can_view_orders(self.current_user):
+            messagebox.showwarning("Ошибка", "Недостаточно прав")
+            return
         from orders_window import OrdersWindow
-        OrdersWindow(self.root)
+        OrdersWindow(self.root, self.current_user)
+
+    def open_admin(self):
+        """Открывает админ-панель."""
+        if not can_edit_orders(self.current_user):
+            messagebox.showwarning("Ошибка", "Недостаточно прав")
+            return
+        from admin_panel import AdminPanel
+        AdminPanel(self.root, self.current_user)
 
     def refresh_catalog(self, *args, **kwargs):
         """Пересобирает карточки после заказа, чтобы остатки совпали с БД."""

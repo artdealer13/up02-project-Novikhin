@@ -260,20 +260,25 @@ def test_catalog_orders_button():
     print("=" * 60)
     print("КНОПКА В КАТАЛОГЕ")
     print("=" * 60)
+    from database import get_user_by_login
+
     _image_cache.clear()
-    app = CatalogWindow()
+    app = CatalogWindow(require_login=False)
     try:
-        buttons = _buttons(app.root)
-        has_btn = "Заказы" in buttons
+        guest = "Заказы" not in _buttons(app.root)
+        app.on_auth_success(get_user_by_login("manager1"))
+        app.root.update_idletasks()
+        has_btn = "Заказы" in _buttons(app.root)
         app.open_orders()
         app.root.update_idletasks()
         opened = any(
             isinstance(child, tk.Toplevel) for child in app.root.winfo_children()
         )
-        ok = has_btn and opened
+        ok = guest and has_btn and opened
     finally:
         app.root.destroy()
-    print(f"{'✅' if has_btn else '❌'} кнопка «Заказы» в шапке")
+    print(f"{'✅' if guest else '❌'} без входа кнопки «Заказы» нет")
+    print(f"{'✅' if has_btn else '❌'} у Менеджера кнопка «Заказы»")
     print(f"{'✅' if opened else '❌'} open_orders открывает окно")
     return ok
 

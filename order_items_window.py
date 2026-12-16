@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 import order_manager as om
+from auth import can_edit_orders
 from styles import (
     COLOR_ACCENT,
     COLOR_MAIN_BG,
@@ -20,14 +21,16 @@ from styles import (
 class OrderItemsWindow:
     """Окно состава заказа."""
 
-    def __init__(self, parent, order_id):
+    def __init__(self, parent, order_id, current_user=None):
         """
         Инициализация окна.
 
         :param parent: родительское окно
         :param order_id: id заказа
+        :param current_user: кортеж пользователя или None
         """
         self.order_id = order_id
+        self.current_user = current_user
         self.window = tk.Toplevel(parent)
         self.window.title(f"Состав заказа №{order_id}")
         self.window.geometry("850x500")
@@ -91,6 +94,10 @@ class OrderItemsWindow:
         make_button(btn_frame, "Экспорт", self.export_order).pack(
             side="left", padx=10,
         )
+        if can_edit_orders(self.current_user):
+            make_button(btn_frame, "Редактировать", self.edit_order).pack(
+                side="left", padx=10,
+            )
         make_button(btn_frame, "Назад", self.window.destroy).pack(
             side="right", padx=20,
         )
@@ -131,6 +138,13 @@ class OrderItemsWindow:
             messagebox.showerror(
                 "Ошибка", f"Не удалось загрузить состав:\n{error}"
             )
+
+    def edit_order(self):
+        """Редактирование заказа доступно Администратору (пара 27)."""
+        messagebox.showinfo(
+            "Администратор",
+            "Редактирование заказа — на следующей паре",
+        )
 
     def print_order(self, path=None):
         """Сохраняет состав заказа в текстовый файл."""

@@ -208,6 +208,32 @@ def create_order(client, items, date=None):
         conn.close()
 
 
+def get_all_orders():
+    """
+    Возвращает список всех заказов.
+
+    :return: список кортежей (id, дата, клиент), новые сверху
+    """
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT id, дата, клиент FROM Заказ ORDER BY id DESC")
+        return cur.fetchall()
+    finally:
+        conn.close()
+
+
+def get_order_dates():
+    """Уникальные даты заказов, новые сверху."""
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT DISTINCT дата FROM Заказ ORDER BY дата DESC")
+        return [row[0] for row in cur.fetchall()]
+    finally:
+        conn.close()
+
+
 def get_order_items(order_id):
     """Позиции заказа: id, название, размер, количество, цена."""
     conn = get_connection()

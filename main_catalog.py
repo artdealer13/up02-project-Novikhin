@@ -16,6 +16,7 @@ from styles import (
     FONT_SIZE_TITLE,
     check_style_compliance,
     font,
+    make_button,
 )
 
 
@@ -64,6 +65,8 @@ class CatalogWindow:
             tk.Label(
                 header, text="[ЛОГОТИП]", bg=COLOR_SECONDARY_BG
             ).pack(side="left", padx=15)
+
+        make_button(header, "Заказы", self.open_orders).pack(side="right", padx=10)
 
         self.count_label = tk.Label(
             header, text="Много: 0 | Мало: 0",
@@ -117,6 +120,11 @@ class CatalogWindow:
                     bg=COLOR_MAIN_BG,
                     font=font(FONT_SIZE_NORMAL),
                 ).pack(fill="x", padx=10, pady=5)
+
+    def open_orders(self):
+        """Открывает окно списка заказов."""
+        from orders_window import OrdersWindow
+        OrdersWindow(self.root)
 
     def refresh_catalog(self, *args, **kwargs):
         """Пересобирает карточки после заказа, чтобы остатки совпали с БД."""

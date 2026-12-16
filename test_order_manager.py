@@ -1,0 +1,199 @@
+"""Проверка интеграции каталог → заказ. Пишет только в копию базы."""
+
+import shutil
+import tempfile
+import tkinter as tk
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import patch
+
+from config import DB_PATH
+from error_handler import validate_positive_int
+from order_manager import (
+    add_order_to_db,
+    get_last_order_id,
+    get_product_quantity,
+    update_product_quantity,
+)
+from resources import _image_cache
+from view_form import ViewForm
+
+# Айболит: id=7, остаток 15 — не граничный товар каталога
+BOOK7 = (7, "Сказка", "Чуковский К.", "Айболит", 500, 15, "")
+CLIENT = "Иванов Иван Иванович"
+
+
+def _temp_db():
+    folder = Path(tempfile.mkdtemp())
+    copy = folder / "db_variant_13.db"
+    shutil.copy2(DB_PATH, copy)
+    return folder, copy
+
+
+def test_order_functions():
+    """INSERT, lastrowid, UPDATE количества на копии базы."""
+    folder, copy = _temp_db()
+    print("=" * 60)
+    print("ФУНКЦИИ ORDER_MANAGER")
+    print("=" * 60)
+    passed = 0
+    checks = []
+    try:
+        with patch("order_manager.DB_PATH", copy):
+            before_id = get_last_order_id()
+            before_qty = get_product_quantity(7)
+            order_id = add_order_to_db(CLIENT, 7, 1)
+            after_id = get_last_order_id()
+            update_product_quantity(7, before_qty - 1)
+            after_qty = get_product_quantity(7)
+            checks = [
+                ("исходный MAX(id) = 3", before_id == 3),
+                ("lastrowid вернул id заказа", order_id == 4),
+                ("get_last_order_id после INSERT", after_id == 4),
+                ("остаток Айболита был 15", before_qty == 15),
+                ("остаток стал 14", after_qty == 14),
+            ]
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+    for name, ok in checks:
+        print(f"{'✅' if ok else '❌'} {name}")
+        if ok:
+            passed += 1
+    print(f"Пройдено: {passed} / {len(checks)}")
+    return passed == len(checks)
+
+
+def test_missing_db():
+    """Нет файла — FileNotFoundError, пустой sqlite не создаётся."""
+    print("=" * 60)
+    print("НЕТ ФАЙЛА БД")
+    print("=" * 60)
+    missing = Path(tempfile.mkdtemp()) / "no.db"
+    with patch("order_manager.DB_PATH", missing):
+        try:
+            get_product_quantity(1)
+        except FileNotFoundError:
+            print("✅ FileNotFoundError")
+            return True
+        except Exception as error:
+            print(f"❌ другое исключение: {error}")
+            return False
+    print("❌ исключения не было")
+    return False
+
+
+def test_form_saves_order():
+    """Кнопка формы пишет заказ и уменьшает остаток. Живую базу не трогает."""
+    folder, copy = _temp_db()
+    _image_cache.clear()
+    root = tk.Tk()
+    root.withdraw()
+    refreshed = []
+    print("=" * 60)
+    print("ФОРМА СОХРАНЯЕТ ЗАКАЗ")
+    print("=" * 60)
+    passed = 0
+    try:
+        with patch("order_manager.DB_PATH", copy):
+            form = ViewForm(
+                root, BOOK7, on_add_to_order=lambda: refreshed.append(True)
+            )
+            form.qty_var.set("2")
+            with patch("view_form.messagebox") as mb:
+                form.add_to_order()
+                ok_info = mb.showinfo.called
+            qty = get_product_quantity(7)
+            last_id = get_last_order_id()
+            checks = [
+                ("окно «Заказ оформлен»", ok_info),
+                ("остаток 15 − 2 = 13", qty == 13),
+                ("id заказа 4", last_id == 4),
+                ("каталог получил callback", refreshed == [True]),
+            ]
+    finally:
+        root.destroy()
+        shutil.rmtree(folder, ignore_errors=True)
+
+    for name, ok in checks:
+        print(f"{'✅' if ok else '❌'} {name}")
+        if ok:
+            passed += 1
+    print(f"Пройдено: {passed} / {len(checks)}")
+    return passed == len(checks)
+
+
+def test_not_enough_stock():
+    """Заказ больше остатка не пишется."""
+    folder, copy = _temp_db()
+    _image_cache.clear()
+    root = tk.Tk()
+    root.withdraw()
+    print("=" * 60)
+    print("НЕ ХВАТАЕТ ОСТАТКА")
+    print("=" * 60)
+    try:
+        with patch("order_manager.DB_PATH", copy):
+            form = ViewForm(root, BOOK7)
+            form.qty_var.set("100")
+            with patch("view_form.messagebox") as mb:
+                form.add_to_order()
+                warned = mb.showwarning.called
+            qty = get_product_quantity(7)
+            last_id = get_last_order_id()
+            ok = warned and qty == 15 and last_id == 3
+    finally:
+        root.destroy()
+        shutil.rmtree(folder, ignore_errors=True)
+    print(f"{'✅' if ok else '❌'} предупреждение, база без изменений")
+    return ok
+
+
+def test_refresh_catalog():
+    """Пересборка карточек не меняет их число."""
+    from main_catalog import CatalogWindow
+
+    print("=" * 60)
+    print("ОБНОВЛЕНИЕ КАТАЛОГА")
+    print("=" * 60)
+    _image_cache.clear()
+    app = CatalogWindow()
+    before = len(app.catalog_frame.winfo_children())
+    app.refresh_catalog()
+    after = len(app.catalog_frame.winfo_children())
+    app.root.destroy()
+    ok = before == after and before >= 7
+    print(f"{'✅' if ok else '❌'} карточек до и после: {before} → {after}")
+    return ok
+
+
+def test_qty_validation():
+    """Поле количества по-прежнему принимает только целое > 0."""
+    ok, _ = validate_positive_int("1", "Количество")
+    bad, _ = validate_positive_int("0", "Количество")
+    print("=" * 60)
+    print("КОЛИЧЕСТВО")
+    print("=" * 60)
+    print(f"{'✅' if ok and not bad else '❌'} 1 проходит, 0 нет")
+    return ok and not bad
+
+
+def main():
+    ok = all([
+        test_order_functions(),
+        test_missing_db(),
+        test_form_saves_order(),
+        test_not_enough_stock(),
+        test_refresh_catalog(),
+        test_qty_validation(),
+    ])
+    print("=" * 60)
+    today = datetime.now().strftime("%Y-%m-%d")
+    print(f"Дата заказа в INSERT: {today}")
+    if not ok:
+        raise SystemExit(1)
+    print("Все проверки заказа пройдены")
+
+
+if __name__ == "__main__":
+    main()

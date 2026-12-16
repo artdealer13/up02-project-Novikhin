@@ -64,7 +64,7 @@ def _text(value, placeholder):
     return text
 
 
-def create_product_card(parent, product):
+def create_product_card(parent, product, refresh=None):
     """Создаёт карточку книги по макету."""
     qty = _as_qty(_field(product, IDX_QTY, 0))
     bg_color = _get_card_color(qty)
@@ -74,7 +74,7 @@ def create_product_card(parent, product):
 
     _add_image(card, product, bg_color)
     _add_text_info(card, product, bg_color, qty)
-    _bind_card_click(card, parent, product)
+    _bind_card_click(card, parent, product, refresh)
 
     # Линия между карточками — акцентный цвет КИМ
     tk.Frame(parent, bg=COLOR_ACCENT, height=1).pack(fill="x", padx=10, pady=(5, 0))
@@ -191,15 +191,18 @@ def _format_price(price):
     return f"{price:.2f} руб."
 
 
-def _bind_card_click(widget, parent, product):
+def _bind_card_click(widget, parent, product, refresh=None):
     """Клик по карточке и подписям открывает форму просмотра."""
-    widget.bind("<Button-1>", lambda _event: _open_view(parent, product))
+    widget.bind(
+        "<Button-1>",
+        lambda _event: _open_view(parent, product, refresh),
+    )
     for child in widget.winfo_children():
-        _bind_card_click(child, parent, product)
+        _bind_card_click(child, parent, product, refresh)
 
 
-def _open_view(parent, product):
+def _open_view(parent, product, refresh=None):
     """Открывает форму просмотра выбранной книги."""
     from view_form import ViewForm
 
-    ViewForm(parent.winfo_toplevel(), product)
+    ViewForm(parent.winfo_toplevel(), product, on_add_to_order=refresh)

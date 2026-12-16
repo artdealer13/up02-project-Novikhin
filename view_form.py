@@ -18,6 +18,11 @@ from catalog import (
 )
 from discount import calculate_price_with_discount
 from error_handler import validate_positive_int
+from order_manager import (
+    add_order_to_db,
+    get_product_quantity,
+    update_product_quantity,
+)
 from resources import get_product_image
 from styles import (
     COLOR_MAIN_BG,
@@ -148,20 +153,42 @@ class ViewForm:
         ).pack(side="left", fill="x", expand=True)
 
     def add_to_order(self):
-        """Проверяет количество и добавляет товар в заказ."""
+        """Сохраняет заказ в БД и уменьшает остаток."""
+        if not self.product:
+            messagebox.showerror("Ошибка", "Товар не выбран")
+            return
         ok, result = validate_positive_int(self.qty_var.get(), "Количество")
         if not ok:
             messagebox.showwarning("Ошибка", result)
             return
-        if self.on_add_to_order is None:
-            messagebox.showinfo("Информация", "Функция в разработке")
-            return
-        if not self.product:
-            messagebox.showerror("Ошибка", "Товар не выбран")
-            return
+        qty = result
         try:
-            self.on_add_to_order(self.product)
-            messagebox.showinfo("Успех", "Товар добавлен в заказ")
+            product_id = _field(self.product, IDX_ID, None)
+            name = _text(_field(self.product, IDX_NAME, ""), "[Без названия]")
+            current_qty = get_product_quantity(product_id)
+            if current_qty < 1:
+                messagebox.showwarning(
+                    "Товар закончился",
+                    f"Товара «{name}» больше нет",
+                )
+                return
+            if qty > current_qty:
+                messagebox.showwarning(
+                    "Ошибка",
+                    f"Доступно только {current_qty} шт.",
+                )
+                return
+            order_id = add_order_to_db(
+                "Иванов Иван Иванович", product_id, qty
+            )
+            if order_id is None:
+                messagebox.showerror("Ошибка заказа", "Не удалось сохранить заказ")
+                return
+            update_product_quantity(product_id, current_qty - qty)
+            messagebox.showinfo("Успех", "Заказ оформлен")
+            if self.on_add_to_order:
+                self.on_add_to_order()
+            self.window.destroy()
         except Exception as error:
             messagebox.showerror(
                 "Ошибка заказа",

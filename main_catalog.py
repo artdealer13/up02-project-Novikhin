@@ -104,7 +104,12 @@ class CatalogWindow:
         many, few = count_indicators(products)
         self.count_label.config(text=f"Много: {many} | Мало: {few}")
         for product in products:
-            card = safe_call(create_product_card, self.catalog_frame, product)
+            card = safe_call(
+                create_product_card,
+                self.catalog_frame,
+                product,
+                refresh=self.refresh_catalog,
+            )
             if card is None:
                 tk.Label(
                     self.catalog_frame,
@@ -112,6 +117,12 @@ class CatalogWindow:
                     bg=COLOR_MAIN_BG,
                     font=font(FONT_SIZE_NORMAL),
                 ).pack(fill="x", padx=10, pady=5)
+
+    def refresh_catalog(self):
+        """Пересобирает карточки после заказа, чтобы остатки совпали с БД."""
+        for widget in self.catalog_frame.winfo_children():
+            widget.destroy()
+        self.load_products()
 
     def run(self):
         self.root.mainloop()

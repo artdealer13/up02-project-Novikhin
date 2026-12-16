@@ -64,16 +64,16 @@ def test_items_window_columns():
         texts = " | ".join(_labels(win.window))
         headings = [win.tree.heading(col)["text"] for col in win.tree["columns"]]
         checks = [
-            ("6 колонок", list(win.tree["columns"]) == [
-                "name", "production", "size", "quantity", "price", "total",
+            ("7 колонок с №", list(win.tree["columns"]) == [
+                "id", "name", "production", "size", "quantity", "price", "total",
             ]),
             ("заголовок Производство", "Производство" in headings),
             ("строка с Толстым", rows and "Толстой Л.Н." in str(rows[0])),
             ("Война и мир", rows and "Война и мир" in str(rows[0])),
-            ("размер —", rows and "—" in str(rows[0][2])),
-            ("кол-во 2", rows and str(rows[0][3]) in ("2", "2.0")),
-            ("цена 1500", rows and "1500" in str(rows[0][4])),
-            ("сумма позиции 3000", rows and "3000" in str(rows[0][5])),
+            ("размер —", rows and "—" in str(rows[0][3])),
+            ("кол-во 2", rows and str(rows[0][4]) in ("2", "2.0")),
+            ("цена 1500", rows and "1500" in str(rows[0][5])),
+            ("сумма позиции 3000", rows and "3000" in str(rows[0][6])),
             ("ИТОГО ПО ЗАКАЗУ", "ИТОГО ПО ЗАКАЗУ: 3000.00 руб." in texts),
             ("статистика позиций", "Позиций: 1" in texts),
             ("кнопка обновить", "Обновить" in buttons),

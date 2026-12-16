@@ -182,7 +182,7 @@ class CatalogWindow:
             messagebox.showwarning("Ошибка", "Недостаточно прав")
             return
         from orders_window import OrdersWindow
-        OrdersWindow(self.root, self.current_user)
+        OrdersWindow(self.root, self.current_user, on_change=self.refresh_catalog)
 
     def open_admin(self):
         """Открывает админ-панель."""

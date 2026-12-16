@@ -178,7 +178,7 @@ def test_open_items_and_back():
                 ("производство — Толстой", any("Толстой" in str(row) for row in form_rows)),
                 ("размер — для книги", any("—" in str(row) for row in form_rows)),
                 ("2 шт. по 1500", any(
-                    str(row[3]) in ("2", "2.0") and "1500" in str(row[4])
+                    str(row[4]) in ("2", "2.0") and "1500" in str(row[5])
                     for row in form_rows
                 ) if form_rows else False),
                 ("итого 3000", "3000.00" in form_texts),

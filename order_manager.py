@@ -9,6 +9,7 @@ from config import DB_PATH
 
 LOG_PATH = Path(__file__).resolve().parent / "orders.log"
 STOCK_LOG_PATH = Path(__file__).resolve().parent / "stock.log"
+EDIT_LOG_PATH = Path(__file__).resolve().parent / "edit.log"
 
 _CREATE_ITEMS = """
 CREATE TABLE IF NOT EXISTS Состав_заказа (
@@ -48,6 +49,15 @@ def _log_stock(message):
     """Пишет строку в stock.log."""
     try:
         with STOCK_LOG_PATH.open("a", encoding="utf-8") as log_file:
+            log_file.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} — {message}\n")
+    except OSError:
+        pass
+
+
+def _log_edit(message):
+    """Пишет строку в edit.log."""
+    try:
+        with EDIT_LOG_PATH.open("a", encoding="utf-8") as log_file:
             log_file.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} — {message}\n")
     except OSError:
         pass
@@ -302,6 +312,182 @@ def get_orders_by_client(client):
             (client,),
         )
         return cur.fetchall()
+    finally:
+        conn.close()
+
+
+def get_order_by_id(order_id):
+    """
+    Возвращает заказ по id.
+
+    :param order_id: id заказа
+    :return: кортеж (id, дата, клиент) или None
+    """
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT id, дата, клиент FROM Заказ WHERE id = ?",
+            (order_id,),
+        )
+        return cur.fetchone()
+    finally:
+        conn.close()
+
+
+def update_order_date(order_id, new_date):
+    """
+    Обновляет дату заказа.
+
+    :param order_id: id заказа
+    :param new_date: новая дата (YYYY-MM-DD)
+    :return: True при успехе, False при ошибке
+    """
+    try:
+        datetime.strptime(new_date, "%Y-%m-%d")
+    except (TypeError, ValueError):
+        _log_edit(f"Неверная дата заказа {order_id}: {new_date!r}")
+        return False
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE Заказ SET дата = ? WHERE id = ?",
+            (new_date, order_id),
+        )
+        if cur.rowcount == 0:
+            conn.rollback()
+            return False
+        conn.commit()
+        _log_edit(f"Дата заказа {order_id} изменена на {new_date}")
+        return True
+    except Exception as error:
+        conn.rollback()
+        _log_edit(f"Ошибка обновления даты: {error}")
+        return False
+    finally:
+        conn.close()
+
+
+def update_order_client(order_id, new_client):
+    """Обновляет ФИО клиента в шапке заказа."""
+    new_client = (new_client or "").strip()
+    if not new_client:
+        return False
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE Заказ SET клиент = ? WHERE id = ?",
+            (new_client, order_id),
+        )
+        if cur.rowcount == 0:
+            conn.rollback()
+            return False
+        conn.commit()
+        _log_edit(f"Клиент заказа {order_id} изменён на {new_client}")
+        return True
+    except Exception as error:
+        conn.rollback()
+        _log_edit(f"Ошибка обновления клиента: {error}")
+        return False
+    finally:
+        conn.close()
+
+
+def delete_order_item(item_id):
+    """
+    Удаляет позицию из состава заказа и возвращает товар на склад.
+
+    :param item_id: id позиции
+    :return: True при успехе, False при ошибке
+    """
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT товар_id, количество FROM Состав_заказа WHERE id = ?",
+            (item_id,),
+        )
+        row = cur.fetchone()
+        if not row:
+            return False
+        product_id, quantity = row
+        cur.execute("DELETE FROM Состав_заказа WHERE id = ?", (item_id,))
+        cur.execute(
+            "UPDATE Товар SET количество = количество + ? WHERE id = ?",
+            (quantity, product_id),
+        )
+        conn.commit()
+        _log_edit(
+            f"Позиция {item_id} удалена, товар={product_id}, возврат={quantity}"
+        )
+        _log_stock(f"Возвращено: товар={product_id}, на={quantity}")
+        return True
+    except Exception as error:
+        conn.rollback()
+        _log_edit(f"Ошибка удаления позиции: {error}")
+        return False
+    finally:
+        conn.close()
+
+
+def update_order_item_quantity(item_id, new_qty):
+    """
+    Меняет количество позиции и корректирует остаток на складе.
+
+    :param item_id: id позиции
+    :param new_qty: новое количество, целое > 0
+    :return: True при успехе, False при ошибке
+    """
+    try:
+        new_qty = int(new_qty)
+    except (TypeError, ValueError):
+        return False
+    if new_qty < 1:
+        return False
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT товар_id, количество FROM Состав_заказа WHERE id = ?",
+            (item_id,),
+        )
+        row = cur.fetchone()
+        if not row:
+            return False
+        product_id, old_qty = row
+        diff = new_qty - old_qty
+        if diff == 0:
+            return True
+        if diff > 0:
+            cur.execute(
+                "SELECT количество FROM Товар WHERE id = ?",
+                (product_id,),
+            )
+            stock = cur.fetchone()
+            if not stock or stock[0] is None or stock[0] < diff:
+                raise ValueError(f"Недостаточно товара id={product_id}")
+        cur.execute(
+            "UPDATE Состав_заказа SET количество = ? WHERE id = ?",
+            (new_qty, item_id),
+        )
+        cur.execute(
+            "UPDATE Товар SET количество = количество - ? WHERE id = ?",
+            (diff, product_id),
+        )
+        conn.commit()
+        _log_edit(
+            f"Количество позиции {item_id}: {old_qty} → {new_qty}"
+        )
+        _log_stock(
+            f"Корректировка: товар={product_id}, на={-diff}"
+        )
+        return True
+    except Exception as error:
+        conn.rollback()
+        _log_edit(f"Ошибка изменения количества: {error}")
+        return False
     finally:
         conn.close()
 

@@ -190,8 +190,10 @@ def test_admin_panel_and_edit_button():
             ("есть manager1", "manager1" in logins),
             ("есть admin1", "admin1" in logins),
             ("роли в таблице", "Клиент" in roles and "Менеджер" in roles and "Администратор" in roles),
-            ("менеджер без Редактировать", "Редактировать" not in mgr_btns),
-            ("админ с Редактировать", "Редактировать" in adm_btns),
+            ("менеджер без Удалить позицию", "Удалить позицию" not in mgr_btns),
+            ("админ с Удалить позицию", "Удалить позицию" in adm_btns),
+            ("менеджер дата readonly", str(mgr_items.date_entry.cget("state")) == "readonly"),
+            ("админ дата редактируется", str(adm_items.date_entry.cget("state")) == "normal"),
         ]
     finally:
         root.destroy()

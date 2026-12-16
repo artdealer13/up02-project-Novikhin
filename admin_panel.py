@@ -58,7 +58,7 @@ class AdminPanel:
 
         hint = tk.Label(
             self.window,
-            text="Редактирование заказов — на следующей паре",
+            text="Дату и состав заказа меняйте в окне состава (кнопка «Заказы»).",
             font=font(FONT_SIZE_NORMAL),
             bg=COLOR_MAIN_BG,
         )

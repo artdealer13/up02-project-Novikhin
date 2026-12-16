@@ -26,16 +26,26 @@ def get_product_by_id(product_id):
 
 
 def get_all_orders():
-    """Возвращает список объектов Order."""
-    conn = sqlite3.connect(DB_PATH)
+    """Возвращает список объектов Order — по одной записи на позицию."""
+    from order_manager import get_connection
+
+    conn = get_connection()
     cur = conn.cursor()
-    cur.execute("SELECT * FROM Заказ ORDER BY id")
+    cur.execute(
+        """
+        SELECT Заказ.id, Заказ.дата, Заказ.клиент,
+               Состав_заказа.товар_id, Состав_заказа.количество
+        FROM Заказ
+        JOIN Состав_заказа ON Заказ.id = Состав_заказа.заказ_id
+        ORDER BY Заказ.id, Состав_заказа.id
+        """
+    )
     rows = cur.fetchall()
     conn.close()
 
     orders = []
     for row in rows:
-        product = get_product_by_id(row[3])  # товар_id
+        product = get_product_by_id(row[3])
         if product:
             order = Order(
                 order_id=row[0],

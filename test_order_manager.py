@@ -12,8 +12,12 @@ from config import DB_PATH
 from db_products import get_product_sizes
 from error_handler import validate_positive_int
 from order_manager import (
+    add_order_item,
     add_order_to_db,
+    create_order,
     get_last_order_id,
+    get_order_items,
+    get_order_total,
     get_product_quantity,
     update_product_quantity,
 )
@@ -44,7 +48,8 @@ def test_order_functions():
         with patch("order_manager.DB_PATH", copy):
             before_id = get_last_order_id()
             before_qty = get_product_quantity(7)
-            order_id = add_order_to_db(CLIENT, 7, 1, size="—")
+            order_id = add_order_to_db(CLIENT)
+            item_id = add_order_item(order_id, 7, "—", 1, 500)
             after_id = get_last_order_id()
             update_product_quantity(7, before_qty - 1)
             after_qty = get_product_quantity(7)
@@ -52,6 +57,12 @@ def test_order_functions():
             saved_date = conn.execute(
                 "SELECT дата FROM Заказ WHERE id = ?", (order_id,)
             ).fetchone()[0]
+            cols = [row[1] for row in conn.execute("PRAGMA table_info(Заказ)")]
+            item = conn.execute(
+                "SELECT товар_id, количество, цена FROM Состав_заказа "
+                "WHERE заказ_id = ?",
+                (order_id,),
+            ).fetchone()
             conn.close()
             today = datetime.now().strftime("%Y-%m-%d")
             checks = [
@@ -61,6 +72,8 @@ def test_order_functions():
                 ("остаток Айболита был 15", before_qty == 15),
                 ("остаток стал 14", after_qty == 14),
                 ("дата заказа YYYY-MM-DD сегодня", saved_date == today),
+                ("в шапке Заказ нет товар_id", "товар_id" not in cols),
+                ("позиция в составе", item == (7, 1, 500) and item_id),
             ]
     finally:
         shutil.rmtree(folder, ignore_errors=True)
@@ -229,6 +242,64 @@ def test_input_errors():
     return passed == len(results) and len(results) == 4
 
 
+def test_create_order_multi():
+    """Один заказ — две позиции, сумма и rollback."""
+    folder, copy = _temp_db()
+    print("=" * 60)
+    print("СОСТАВ ЗАКАЗА")
+    print("=" * 60)
+    passed = 0
+    try:
+        with patch("order_manager.DB_PATH", copy):
+            items = [(4, "—", 1, 800), (7, "—", 2, 500)]
+            order_id = create_order(CLIENT, items)
+            lines = get_order_items(order_id)
+            total = get_order_total(order_id)
+            last_before_fail = get_last_order_id()
+            failed = create_order(CLIENT, [(7, "—", 1, 500), (99999, "—", 1, 1)])
+            last_after_fail = get_last_order_id()
+            checks = [
+                ("create_order вернул id", order_id == 4),
+                ("две позиции", len(lines) == 2),
+                ("сумма 800 + 2×500 = 1800", total == 1800),
+                ("названия книг в составе", lines[0][1] == "Евгений Онегин" and lines[1][1] == "Айболит"),
+                ("битый товар_id → None", failed is None),
+                ("rollback не оставил шапку", last_after_fail == last_before_fail),
+            ]
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+    for name, ok in checks:
+        print(f"{'✅' if ok else '❌'} {name}")
+        if ok:
+            passed += 1
+    print(f"Пройдено: {passed} / {len(checks)}")
+    return passed == len(checks)
+
+
+def test_migrated_old_orders():
+    """Три сентябрьских заказа переехали в состав."""
+    folder, copy = _temp_db()
+    print("=" * 60)
+    print("МИГРАЦИЯ СТАРЫХ ЗАКАЗОВ")
+    print("=" * 60)
+    try:
+        with patch("order_manager.DB_PATH", copy):
+            from order_manager import get_connection
+            conn = get_connection()
+            n_orders = conn.execute("SELECT COUNT(*) FROM Заказ").fetchone()[0]
+            n_items = conn.execute("SELECT COUNT(*) FROM Состав_заказа").fetchone()[0]
+            war = conn.execute(
+                "SELECT количество, цена FROM Состав_заказа WHERE заказ_id = 1"
+            ).fetchone()
+            conn.close()
+            ok = n_orders == 3 and n_items == 3 and war == (2, 1500)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    print(f"{'✅' if ok else '❌'} 3 заказа, 3 позиции, Война и мир 2×1500")
+    return ok
+
+
 def test_no_book_sizes():
     """У книг нет размерного ряда."""
     print("=" * 60)
@@ -249,6 +320,8 @@ def main():
         test_refresh_catalog(),
         test_qty_validation(),
         test_input_errors(),
+        test_create_order_multi(),
+        test_migrated_old_orders(),
         test_no_book_sizes(),
     ])
     print("=" * 60)

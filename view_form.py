@@ -20,13 +20,10 @@ from db_products import get_product_sizes
 from discount import calculate_price_with_discount
 from error_handler import validate_positive_int
 from order_manager import (
-    add_order_to_db,
+    create_order,
     get_product_quantity,
     update_product_quantity,
 )
-
-# КИМ: за один раз не больше 10. У книг размерного ряда нет.
-MAX_ORDER_QTY = 10
 from resources import get_product_image
 from styles import (
     COLOR_MAIN_BG,
@@ -36,6 +33,9 @@ from styles import (
     font,
     make_button,
 )
+
+# КИМ: за один раз не больше 10. У книг размерного ряда нет.
+MAX_ORDER_QTY = 10
 
 
 class ViewForm:
@@ -104,6 +104,7 @@ class ViewForm:
             )
         except Exception:
             sale_price = raw_price
+        self.sale_price = sale_price
 
         self._add_field(
             info_frame, "Производство",
@@ -216,8 +217,9 @@ class ViewForm:
             return
         size = self.size_var.get()
         try:
-            order_id = add_order_to_db(
-                "Иванов Иван Иванович", product_id, qty, size=size
+            order_id = create_order(
+                "Иванов Иван Иванович",
+                [(product_id, size, qty, self.sale_price)],
             )
             if order_id is None:
                 messagebox.showerror("Ошибка заказа", "Не удалось сохранить заказ")

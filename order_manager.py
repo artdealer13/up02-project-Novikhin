@@ -9,13 +9,29 @@ from config import DB_PATH
 
 LOG_PATH = Path(__file__).resolve().parent / "orders.log"
 
+_CREATE_ITEMS = """
+CREATE TABLE IF NOT EXISTS Состав_заказа (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    заказ_id INTEGER NOT NULL,
+    товар_id INTEGER NOT NULL,
+    размер TEXT,
+    количество INTEGER NOT NULL,
+    цена REAL NOT NULL,
+    FOREIGN KEY (заказ_id) REFERENCES Заказ(id) ON DELETE CASCADE,
+    FOREIGN KEY (товар_id) REFERENCES Товар(id)
+)
+"""
+
 
 def get_connection():
     """Соединение с БД. Нет файла — ошибка, а не пустая база."""
     db_file = Path(DB_PATH)
     if not db_file.is_file():
         raise FileNotFoundError(f"Файл базы не найден: {db_file}")
-    return sqlite3.connect(db_file)
+    conn = sqlite3.connect(db_file)
+    _ensure_schema(conn)
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
 
 
 def _log_order(message):
@@ -27,33 +43,194 @@ def _log_order(message):
         pass
 
 
-def add_order_to_db(client, product_id, quantity, size=None):
+def _ensure_schema(conn):
     """
-    Добавляет новый заказ в БД. Дата — сегодня, формат YYYY-MM-DD.
+    Таблица «Состав_заказа» и шапка «Заказ» без товар_id/количество.
+
+    Старые три заказа переносятся в состав, чтобы скидка и история не пропали.
+    Размер — TEXT: у книг нет числа, пишем «—» или NULL.
+    """
+    conn.execute("PRAGMA foreign_keys = OFF")
+    cur = conn.cursor()
+    cur.execute(_CREATE_ITEMS)
+    columns = {row[1] for row in cur.execute("PRAGMA table_info(Заказ)")}
+    if "товар_id" in columns:
+        cur.execute("SELECT COUNT(*) FROM Состав_заказа")
+        if cur.fetchone()[0] == 0:
+            cur.execute(
+                """
+                INSERT INTO Состав_заказа
+                    (заказ_id, товар_id, размер, количество, цена)
+                SELECT Заказ.id, Заказ.товар_id, NULL, Заказ.количество, Товар.цена
+                FROM Заказ
+                JOIN Товар ON Товар.id = Заказ.товар_id
+                """
+            )
+        cur.execute(
+            """
+            CREATE TABLE Заказ_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                дата TEXT NOT NULL,
+                клиент TEXT NOT NULL
+            )
+            """
+        )
+        cur.execute(
+            "INSERT INTO Заказ_new (id, дата, клиент) "
+            "SELECT id, дата, клиент FROM Заказ"
+        )
+        cur.execute("DROP TABLE Заказ")
+        cur.execute("ALTER TABLE Заказ_new RENAME TO Заказ")
+        cur.execute("DELETE FROM sqlite_sequence WHERE name = 'Заказ'")
+        cur.execute(
+            "INSERT INTO sqlite_sequence(name, seq) "
+            "SELECT 'Заказ', IFNULL(MAX(id), 0) FROM Заказ"
+        )
+    conn.commit()
+
+
+def add_order_to_db(client, date=None):
+    """
+    Добавляет шапку заказа: дата и клиент.
 
     :param client: ФИО клиента
-    :param product_id: id товара
-    :param quantity: количество
-    :param size: размер, если есть; в таблице «Заказ» столбца нет
+    :param date: дата YYYY-MM-DD, по умолчанию сегодня
     :return: id заказа
+    """
+    if date is None:
+        date = datetime.now().strftime("%Y-%m-%d")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO Заказ (дата, клиент) VALUES (?, ?)",
+            (date, client),
+        )
+        conn.commit()
+        order_id = cur.lastrowid
+        _log_order(f"Заказ создан: клиент={client}, дата={date}, id={order_id}")
+        return order_id
+    finally:
+        conn.close()
+
+
+def add_order_item(order_id, product_id, size, quantity, price):
+    """
+    Добавляет позицию в состав заказа.
+
+    :param order_id: id заказа
+    :param product_id: id товара
+    :param size: размер или «—»
+    :param quantity: количество
+    :param price: цена за единицу на момент заказа
+    :return: id позиции
     """
     conn = get_connection()
     try:
         cur = conn.cursor()
-        order_date = datetime.now().strftime("%Y-%m-%d")
         cur.execute(
-            "INSERT INTO Заказ (дата, клиент, товар_id, количество) "
-            "VALUES (?, ?, ?, ?)",
-            (order_date, client, product_id, quantity),
+            "INSERT INTO Состав_заказа "
+            "(заказ_id, товар_id, размер, количество, цена) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (order_id, product_id, size, quantity, price),
         )
         conn.commit()
-        order_id = cur.lastrowid
+        item_id = cur.lastrowid
         _log_order(
-            f"Заказ: клиент={client}, товар={product_id}, "
-            f"кол-во={quantity}, размер={size or '—'}, "
-            f"дата={order_date}, id={order_id}"
+            f"Позиция: заказ={order_id}, товар={product_id}, "
+            f"размер={size}, кол-во={quantity}, цена={price}, id={item_id}"
+        )
+        return item_id
+    finally:
+        conn.close()
+
+
+def create_order(client, items, date=None):
+    """
+    Создаёт заказ с несколькими позициями в одной транзакции.
+
+    :param client: ФИО клиента
+    :param items: список (product_id, size, quantity, price)
+    :param date: дата YYYY-MM-DD, по умолчанию сегодня
+    :return: id заказа или None при ошибке
+    """
+    if date is None:
+        date = datetime.now().strftime("%Y-%m-%d")
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO Заказ (дата, клиент) VALUES (?, ?)",
+            (date, client),
+        )
+        order_id = cur.lastrowid
+        for product_id, size, quantity, price in items:
+            cur.execute(
+                "INSERT INTO Состав_заказа "
+                "(заказ_id, товар_id, размер, количество, цена) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (order_id, product_id, size, quantity, price),
+            )
+        conn.commit()
+        _log_order(
+            f"Заказ создан: клиент={client}, позиций={len(items)}, id={order_id}"
         )
         return order_id
+    except Exception as error:
+        conn.rollback()
+        _log_order(f"Ошибка создания заказа: {error}")
+        return None
+    finally:
+        conn.close()
+
+
+def get_order_items(order_id):
+    """Позиции заказа: id, название, размер, количество, цена."""
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            SELECT Состав_заказа.id, Товар.название,
+                   Состав_заказа.размер, Состав_заказа.количество,
+                   Состав_заказа.цена
+            FROM Состав_заказа
+            JOIN Товар ON Состав_заказа.товар_id = Товар.id
+            WHERE Состав_заказа.заказ_id = ?
+            ORDER BY Состав_заказа.id
+            """,
+            (order_id,),
+        )
+        return cur.fetchall()
+    finally:
+        conn.close()
+
+
+def get_order_total(order_id):
+    """Итоговая сумма заказа: SUM(количество × цена)."""
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT SUM(количество * цена) FROM Состав_заказа WHERE заказ_id = ?",
+            (order_id,),
+        )
+        row = cur.fetchone()
+        return row[0] or 0
+    finally:
+        conn.close()
+
+
+def get_orders_by_client(client):
+    """Все заказы клиента."""
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT id, дата, клиент FROM Заказ WHERE клиент = ? ORDER BY id",
+            (client,),
+        )
+        return cur.fetchall()
     finally:
         conn.close()
 

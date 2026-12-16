@@ -4,10 +4,7 @@
 в предыдущем календарном месяце относительно даты расчёта.
 """
 
-import sqlite3
 from datetime import timedelta
-
-from config import DB_PATH
 
 
 def get_previous_month_range(date):
@@ -35,13 +32,17 @@ def has_orders_in_previous_month(product_id, date):
     :return: True / False
     """
     start, end = get_previous_month_range(date)
-    conn = sqlite3.connect(DB_PATH)
+    from order_manager import get_connection
+
+    conn = get_connection()
     try:
         cur = conn.cursor()
-        # BETWEEN включает обе границы: и 1-е, и последнее число месяца
+        # BETWEEN включает обе границы: и 1-е, и последнее число месяца.
+        # Товар теперь в «Состав_заказа», дата — в шапке «Заказ».
         cur.execute(
             "SELECT COUNT(*) FROM Заказ "
-            "WHERE товар_id = ? AND дата BETWEEN ? AND ?",
+            "JOIN Состав_заказа ON Заказ.id = Состав_заказа.заказ_id "
+            "WHERE Состав_заказа.товар_id = ? AND Заказ.дата BETWEEN ? AND ?",
             (product_id, start, end),
         )
         count = cur.fetchone()[0]
